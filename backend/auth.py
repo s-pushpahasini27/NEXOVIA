@@ -58,8 +58,8 @@ def validate_email(email):
 
 def session_user(db, request, required=False, complete=False):
     token = request.cookies.get(COOKIE, '')
-    user = one(db, '''SELECT a.id AS userId,a.email,a.profile_complete AS profileComplete,
-        a.password_hash!='google-only' AS hasPassword,p.name AS fullName
+    user = one(db, '''SELECT a.id AS "userId",a.email,a.profile_complete AS "profileComplete",
+        a.password_hash!='google-only' AS "hasPassword",p.name AS "fullName"
         FROM auth_sessions s JOIN auth_accounts a ON a.id=s.user_id
         LEFT JOIN profiles p ON p.id=a.id WHERE s.token_hash=? AND s.expires>? AND a.email_verified=1''', digest(token), int(time.time() * 1000)) if token else None
     if not user and required:
@@ -86,7 +86,8 @@ def limit_auth(db, request, email):
     db.execute('DELETE FROM auth_sessions WHERE expires<?', (stamp,))
     for scope, value, limit in [('ip', request.client.host if request.client else 'unknown', 30), ('email', email, 10)]:
         key = digest(f'{scope}:{value}:{slot}')
-        db.execute('INSERT INTO auth_rate_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1', (key, (slot + 1) * 600000))
+        db.execute('''INSERT INTO auth_rate_limits (key, hits, expires) VALUES (?,1,?)
+            ON CONFLICT(key) DO UPDATE SET hits=auth_rate_limits.hits+1''', (key, (slot + 1) * 600000))
         hits = one(db, 'SELECT hits FROM auth_rate_limits WHERE key=?', key)['hits']
         # Persist attempts even when authentication subsequently fails.
         db.commit()

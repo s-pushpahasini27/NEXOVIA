@@ -279,6 +279,26 @@ def test_validation_static_and_rate_limit(client):
         assert c.post('/api/auth',json=dict(action='login',email='absent@example.com',password='bad')).status_code == 401
     assert c.post('/api/auth',json=dict(action='login',email='absent@example.com',password='bad')).status_code == 429
 
+def test_google_requires_same_https_callback_on_vercel(client, monkeypatch):
+    hosted = 'https://nexovia-tau.vercel.app'
+    monkeypatch.setenv('VERCEL', '1')
+    monkeypatch.setenv('GOOGLE_OAUTH_CLIENT_ID', 'test-client')
+    monkeypatch.setenv('GOOGLE_OAUTH_CLIENT_SECRET', 'test-secret')
+    with TestClient(app, base_url=hosted) as browser:
+        for origin in (ORIGIN, 'https://another-deployment.vercel.app'):
+            monkeypatch.setenv('GOOGLE_OAUTH_REDIRECT_URI', origin + '/api/auth/google/callback')
+            assert browser.get('/api/auth/session').json()['googleEnabled'] is False
+            response = browser.get('/api/auth/google/start', follow_redirects=False)
+            assert response.headers['location'].startswith('/login?')
+
+        redirect = hosted + '/api/auth/google/callback'
+        monkeypatch.setenv('GOOGLE_OAUTH_REDIRECT_URI', redirect)
+        assert browser.get('/api/auth/session').json()['googleEnabled'] is True
+        response = browser.get('/api/auth/google/start', follow_redirects=False)
+        assert parse_qs(urlparse(response.headers['location']).query)['redirect_uri'] == [redirect]
+        assert 'Secure' in response.headers['set-cookie']
+
+
 def test_google_token_signature_and_claims(client, monkeypatch):
     import time
     from types import SimpleNamespace

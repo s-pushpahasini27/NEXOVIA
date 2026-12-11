@@ -20,11 +20,19 @@ JWKS = jwt.PyJWKClient('https://www.googleapis.com/oauth2/v3/certs', timeout=10)
 def config():
     return tuple(os.getenv(k, '').strip() for k in ('GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REDIRECT_URI'))
 
-def enabled():
+def enabled(request=None):
     client_id, secret, redirect = config()
     p = urlparse(redirect)
     local = p.scheme == 'http' and p.hostname in ('localhost', '127.0.0.1')
-    return bool(client_id and secret and (p.scheme == 'https' or local) and p.path == '/api/auth/google/callback' and not p.query and not p.fragment)
+    if os.getenv('VERCEL') == '1':
+        if p.scheme != 'https' or p.hostname in ('localhost', '127.0.0.1', '::1'):
+            return False
+        # The flow cookie is host-only and must come back on the callback.
+        if request is not None and p.netloc.lower() != request.url.netloc.lower():
+            return False
+    return bool(client_id and secret and p.hostname and not p.username and not p.password
+                and (p.scheme == 'https' or local) and p.path == '/api/auth/google/callback'
+                and not p.query and not p.fragment)
 
 def b64(value):
     return base64.urlsafe_b64encode(value).rstrip(b'=').decode()
@@ -44,8 +52,8 @@ def read_flow(value, secret):
     return data
 
 def start(db, request):
-    if not enabled():
-        return RedirectResponse('/login?' + urlencode({'google_error': 'Google sign-in has not been configured yet.'}), status_code=303)
+    if not enabled(request):
+        return RedirectResponse('/login?' + urlencode({'google_error': 'Google sign-in is unavailable on this address.'}), status_code=303)
     client_id, secret, redirect = config()
     intent = 'link' if request.query_params.get('intent') == 'link' else 'login'
     user = session_user(db, request, required=intent == 'link')
@@ -69,8 +77,8 @@ def exchange(code, verifier):
 
 def callback(db, request):
     try:
-        if not enabled():
-            raise ValueError('Google sign-in is not configured.')
+        if not enabled(request):
+            raise ValueError('Google sign-in is unavailable on this address.')
         flow = read_flow(request.cookies.get(FLOW_COOKIE, ''), config()[1])
         if not hmac.compare_digest(request.query_params.get('state', ''), flow['state']):
             raise ValueError('Google sign-in could not be verified. Please try again.')

@@ -180,7 +180,7 @@ def session(request: Request):
                 pending = {'email':item['email'],'resendAfter':max(0,60-(int(time.time())-item['sent']))}
             except ValueError:
                 pass
-        return {'user': user, 'profile': profile, 'googleEnabled': google.enabled(), 'verification':pending}
+        return {'user': user, 'profile': profile, 'googleEnabled': google.enabled(request), 'verification':pending}
 
 @app.post('/api/auth')
 async def authenticate(request: Request):
