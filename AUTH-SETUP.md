@@ -29,3 +29,8 @@ Restart the server after configuration. Sign up with an email you own, read the 
 ## Live checks still required
 
 The automated suite exercises delivery through a loopback SMTP test sink. It does not establish sender-domain approval, real inbox delivery, spam-folder placement, provider quotas, or delivery latency. Test a real inbox and the configured provider before claiming the email flow is verified. Confirm that incorrect, expired, and already-used codes are rejected and that unverified users cannot access the workspace.
+
+
+## Google sign-in on Vercel
+
+Register `https://nexovia-tau.vercel.app/api/auth/google/callback` as an authorized redirect URI for the existing Google OAuth web client. Set `GOOGLE_OAUTH_REDIRECT_URI` to the same URL in the Vercel production environment, then redeploy. The OAuth flow cookie is scoped to the host where sign-in starts. Open Google sign-in from the production domain when using this callback.
